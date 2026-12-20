@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: ichnion-worker
+  config:
+    import: classpath:ichnion-common.yml
+# The worker serves only health and metrics.
+server:
+  port: ${MANAGEMENT_PORT:9090}

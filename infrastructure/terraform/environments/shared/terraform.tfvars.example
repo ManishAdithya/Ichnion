@@ -1,0 +1,2 @@
+github_repository = "OWNER/ichnion"
+state_bucket      = "CHANGE-ME-terraform-state"

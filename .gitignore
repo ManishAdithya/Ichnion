@@ -1,0 +1,16 @@
+target/
+node_modules/
+dist/
+.env
+.terraform/
+*.tfstate*
+*.tfplan
+*.tfvars
+!*.tfvars.example
+test-results/
+playwright-report/
+.idea/
+.vscode/
+*.log
+build/
+__pycache__/

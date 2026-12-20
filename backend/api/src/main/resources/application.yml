@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: ichnion-api
+  config:
+    import: classpath:ichnion-common.yml
+  servlet:
+    multipart:
+      enabled: false
+server:
+  port: ${PORT:8080}
+  # Client addresses come from X-Forwarded-For, but only when the previous hop is a private address.
+  request:
+    header:
+      forwarded:
+        strategy: web-server
+        naming: x-forwarded
+  tomcat:
+    max-http-form-post-size: 64KB
+    max-swallow-size: 64KB
+springdoc:
+  api-docs:
+    path: /api-docs
+    enabled: ${ICHNION_API_DOCS_ENABLED:false}
+  swagger-ui:
+    path: /docs
+    enabled: ${ICHNION_API_DOCS_ENABLED:false}
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9090}

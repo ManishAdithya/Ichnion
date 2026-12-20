@@ -1,0 +1,80 @@
+# Settings shared by the API and the worker. Every value can be overridden by an environment variable.
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ichnion}${DB_PARAMS:}
+    username: ${DB_USERNAME:ichnion}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  lifecycle:
+    timeout-per-shutdown-phase: 100s
+server:
+  shutdown: graceful
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        ichnion.fetch.duration: true
+        ichnion.detection.duration: true
+  tracing:
+    export:
+      enabled: ${OTEL_TRACING_ENABLED:false}
+    sampling:
+      probability: ${OTEL_SAMPLING:0.1}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  # Prometheus collects metrics and the console carries logs. OpenTelemetry is for traces only.
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:ecs}
+ichnion:
+  base-url: ${ICHNION_BASE_URL:http://localhost:8080}
+  admin-emails: ${ICHNION_ADMIN_EMAILS:}
+  aws:
+    region: ${AWS_REGION:us-east-1}
+    endpoint: ${AWS_ENDPOINT_URL:}
+    bucket: ${ICHNION_SNAPSHOT_BUCKET:ichnion-snapshots}
+    jobs-queue-url: ${ICHNION_JOBS_QUEUE_URL:}
+    interactive-queue-url: ${ICHNION_INTERACTIVE_QUEUE_URL:}
+    events-queue-url: ${ICHNION_EVENTS_QUEUE_URL:}
+    email-from: ${ICHNION_EMAIL_FROM:no-reply@ichnion.local}
+  fetch:
+    trusted-hosts: ${ICHNION_TRUSTED_HOSTS:}
+    render-enabled: ${ICHNION_RENDER_ENABLED:false}
+  limits:
+    monitors-per-user: ${ICHNION_MONITORS_PER_USER:25}
+    requests-per-minute: ${ICHNION_REQUESTS_PER_MINUTE:300}
+  worker:
+    concurrency: ${ICHNION_WORKER_CONCURRENCY:4}
+    local-tick: ${ICHNION_LOCAL_TICK:false}
+    local-tick-interval: ${ICHNION_LOCAL_TICK_INTERVAL:1m}

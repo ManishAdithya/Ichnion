@@ -1,0 +1,95 @@
+# Started by hand. Production also waits for a reviewer: add required reviewers to the "prod" environment in the
+# repository settings. The AWS deploy role trusts that environment, so nothing can deploy around the approval.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy
+        type: choice
+        options: [dev, prod]
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+jobs:
+  checked:
+    name: CI passed for this commit
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { actions: read }
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq .total_count)
+          test "$passed" -gt 0 || { echo "::error::CI has not passed for $GITHUB_SHA"; exit 1; }
+
+  images:
+    needs: checked
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - { image: api, context: backend, target: api }
+          - { image: worker, context: backend, target: worker }
+          - { image: frontend, context: frontend, target: "" }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with: { role-to-assume: "${{ vars.AWS_BUILD_ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}" }
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build and push unless this commit is already published
+        env:
+          REPOSITORY: ichnion-${{ matrix.image }}
+          IMAGE: ${{ steps.ecr.outputs.registry }}/ichnion-${{ matrix.image }}:${{ github.sha }}
+        run: |
+          if aws ecr describe-images --repository-name "$REPOSITORY" --image-ids imageTag="$GITHUB_SHA" > /dev/null 2>&1; then
+            echo "$IMAGE already exists"
+          else
+            docker buildx build --push --provenance=false ${{ matrix.target && format('--target {0}', matrix.target) }} -t "$IMAGE" ${{ matrix.context }}
+          fi
+
+  deploy:
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ${{ inputs.environment }}
+    defaults: { run: { working-directory: "infrastructure/terraform/environments/${{ inputs.environment }}" } }
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_VAR_region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      TF_VAR_image_tag: ${{ github.sha }}
+      TF_VAR_image_registry: ${{ vars.IMAGE_REGISTRY }}
+      TF_VAR_base_url: ${{ vars.BASE_URL }}
+      TF_VAR_certificate_arn: ${{ vars.CERTIFICATE_ARN }}
+      TF_VAR_email_domain: ${{ vars.EMAIL_DOMAIN }}
+      TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+      TF_VAR_admin_emails: ${{ vars.ADMIN_EMAILS || '[]' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with: { role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}" }
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with: { terraform_version: 1.17.3, terraform_wrapper: false }
+      - run: >
+          terraform init -input=false -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="key=ichnion/${{ inputs.environment }}.tfstate" -backend-config="region=${{ env.AWS_REGION }}"
+          -backend-config="encrypt=true" -backend-config="use_lockfile=true"
+      - run: terraform plan -input=false -out=release.tfplan
+      - run: terraform apply -input=false release.tfplan
+      - name: Wait for the services to settle
+        run: aws ecs wait services-stable --cluster "ichnion-${{ inputs.environment }}" --services web worker
+      - name: Check the site answers
+        run: curl --fail --silent --show-error --retry 10 --retry-delay 6 --retry-all-errors "${{ vars.BASE_URL }}/api/config"

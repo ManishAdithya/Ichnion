@@ -1,0 +1,65 @@
+# Behind a load balancer the outer scheme arrives in X-Forwarded-Proto; without one, use our own.
+map $http_x_forwarded_proto $outer_scheme {
+    default $scheme;
+    https   https;
+}
+map $outer_scheme $hsts {
+    default "";
+    https   "max-age=31536000; includeSubDomains";
+}
+
+# Looks the API up again every few seconds, so a restarted API with a new address is found.
+resolver ${NGINX_LOCAL_RESOLVERS} valid=5s;
+resolver_timeout 2s;
+upstream api {
+    zone api 64k;
+    server ${API_UPSTREAM} resolve;
+    # Without reuse, sustained load uses up the local ports and requests start to fail.
+    keepalive 32;
+}
+
+server {
+    listen 8080;
+    server_tokens off;
+    root /usr/share/nginx/html;
+    client_max_body_size 64k;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    add_header Strict-Transport-Security $hsts always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header Permissions-Policy "camera=(), geolocation=(), microphone=()" always;
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok";
+    }
+
+    # The API sets its own security headers, stricter than the page's.
+    location /api/ {
+        proxy_pass http://api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $outer_scheme;
+        proxy_read_timeout 60s;
+        add_header Strict-Transport-Security $hsts always;
+    }
+
+    # File names contain a content hash, so they never change.
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options nosniff always;
+        try_files $uri =404;
+    }
+
+    location / {
+        try_files $uri /index.html;
+    }
+}

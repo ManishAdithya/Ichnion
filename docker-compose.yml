@@ -1,0 +1,131 @@
+# Local development:  docker compose up --build
+# With dashboards:    docker compose --profile observability up --build
+name: ichnion
+
+x-backend: &backend
+  restart: unless-stopped
+  environment: &backend-env
+    DB_HOST: postgres
+    DB_PASSWORD: ${DB_PASSWORD:?Copy .env.example to .env first}
+    AWS_ENDPOINT_URL: http://localstack:4566
+    AWS_REGION: us-east-1
+    # LocalStack accepts any credentials. Real deployments use IAM roles and set none.
+    AWS_ACCESS_KEY_ID: test
+    AWS_SECRET_ACCESS_KEY: test
+    ICHNION_BASE_URL: http://localhost:${WEB_PORT:-8080}
+    ICHNION_SNAPSHOT_BUCKET: ichnion-snapshots
+    ICHNION_JOBS_QUEUE_URL: http://localstack:4566/000000000000/ichnion-jobs
+    ICHNION_INTERACTIVE_QUEUE_URL: http://localstack:4566/000000000000/ichnion-interactive
+    ICHNION_EVENTS_QUEUE_URL: http://localstack:4566/000000000000/ichnion-events
+    ICHNION_EMAIL_FROM: no-reply@ichnion.local
+    ICHNION_ADMIN_EMAILS: ${ICHNION_ADMIN_EMAILS:-}
+    ICHNION_RENDER_ENABLED: ${ICHNION_RENDER_ENABLED:-true}
+    ICHNION_REQUESTS_PER_MINUTE: ${ICHNION_REQUESTS_PER_MINUTE:-300}
+    # The only internal address monitors may reach. The setting is refused under the prod profile.
+    ICHNION_TRUSTED_HOSTS: fixture.test:8089
+    ICHNION_LOCAL_TICK: "true"
+    ICHNION_LOCAL_TICK_INTERVAL: ${ICHNION_LOCAL_TICK_INTERVAL:-1m}
+    ICHNION_API_DOCS_ENABLED: "true"
+    OTEL_TRACING_ENABLED: ${OTEL_TRACING_ENABLED:-false}
+    OTEL_SAMPLING: "1.0"
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+  depends_on:
+    postgres: { condition: service_healthy }
+    localstack: { condition: service_healthy }
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ichnion
+      POSTGRES_USER: ichnion
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Copy .env.example to .env first}
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U ichnion"], interval: 3s, retries: 20 }
+
+  localstack:
+    # The last line that runs without an account token.
+    image: localstack/localstack:4.14.0
+    restart: unless-stopped
+    environment:
+      SERVICES: s3,sqs,ses
+    volumes: ["./infrastructure/docker/localstack/init.sh:/etc/localstack/init/ready.d/init.sh:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:4566/_localstack/init/ready | grep -q '\"completed\": true'"]
+      interval: 5s
+      retries: 30
+
+  # Catches every email. Open http://localhost:8025 to read them.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
+    ports: ["127.0.0.1:8025:8025"]
+
+  mail-relay:
+    image: node:24-alpine
+    command: ["node", "/relay/relay.mjs"]
+    init: true
+    restart: unless-stopped
+    volumes: ["./scripts/mail-relay:/relay:ro"]
+    depends_on:
+      localstack: { condition: service_healthy }
+
+  api:
+    <<: *backend
+    image: ichnion-api
+    build: { context: backend, target: api }
+    mem_limit: 768m
+    ports: ["127.0.0.1:8090:8080"]
+
+  worker:
+    <<: *backend
+    image: ichnion-worker
+    build: { context: backend, target: worker }
+    mem_limit: 1536m
+    init: true
+    stop_grace_period: 100s
+
+  frontend:
+    image: ichnion-frontend
+    build: frontend
+    restart: unless-stopped
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:8080"]
+    depends_on:
+      api: { condition: service_healthy }
+
+  # A site to practise on. Monitor http://fixture.test:8089/careers, edit it through http://localhost:8089/careers.
+  fixture-site:
+    image: node:24-alpine
+    command: ["node", "/site/server.mjs"]
+    init: true
+    volumes: ["./scripts/fixture-site:/site:ro"]
+    ports: ["127.0.0.1:8089:8089"]
+    networks:
+      default:
+        aliases: [fixture.test]
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [observability]
+    volumes: ["./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9091:9090"]
+
+  grafana:
+    image: grafana/grafana:13.3.3
+    profiles: [observability]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+
+  jaeger:
+    image: jaegertracing/jaeger:2.11.0
+    profiles: [observability]
+    ports: ["127.0.0.1:16686:16686"]
+
+volumes:
+  postgres:
