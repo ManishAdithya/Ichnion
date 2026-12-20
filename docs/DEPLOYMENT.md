@@ -1,6 +1,10 @@
 # Deploying to AWS
 
-> **Not verified.** The Terraform passes `fmt` and `validate`, and the workflows pass `actionlint`. Nothing has been applied to an
+This is the full design: ECS Fargate, RDS and a load balancer. For one small EC2 machine that fits sign-up credits, see
+[FREE_HOSTING.md](FREE_HOSTING.md).
+
+> **Not verified.** The Terraform passes `fmt`, `validate` and `terraform test`, which runs it
+> against a simulated AWS, and the workflows pass `actionlint`. Nothing has been applied to an
 > AWS account, so expect to fix small things on the first run. Applying it costs money: see [COSTS.md](COSTS.md).
 
 You need an AWS account, a domain, Terraform 1.11 or later, and the repository on GitHub.

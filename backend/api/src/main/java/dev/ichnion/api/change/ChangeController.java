@@ -3,7 +3,7 @@ package dev.ichnion.api.change;
 import dev.ichnion.api.security.CurrentUser;
 import dev.ichnion.api.web.ApiException;
 import dev.ichnion.api.web.PageResult;
-import dev.ichnion.common.aws.SnapshotStore;
+import dev.ichnion.common.service.SnapshotStore;
 import dev.ichnion.common.engine.ChangeCategory;
 import dev.ichnion.common.engine.DiffEngine;
 import dev.ichnion.common.engine.DiffSegment;

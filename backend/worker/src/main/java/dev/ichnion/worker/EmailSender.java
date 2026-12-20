@@ -1,22 +1,18 @@
 package dev.ichnion.worker;
 
 import dev.ichnion.common.IchnionProperties;
-import dev.ichnion.common.aws.Mailer;
+import dev.ichnion.common.service.Mailer;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.net.ConnectException;
-import java.net.UnknownHostException;
 import java.util.Locale;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
-import software.amazon.awssdk.core.exception.SdkClientException;
-import software.amazon.awssdk.services.ses.model.SesException;
 
 /**
  * Sends queued emails at most once. The row is marked SENDING before the call; if the outcome is ever in doubt it
- * ends as UNKNOWN instead of being sent again. A definite refusal by SES is retried with backoff.
+ * ends as UNKNOWN instead of being sent again. A definite refusal is retried with backoff.
  */
 @Component
 class EmailSender {
@@ -56,14 +52,10 @@ class EmailSender {
                     UPDATE email_deliveries SET status = 'SENT', provider_message_id = ?, sent_at = now(), updated_at = now(),
                         error_message = NULL WHERE id = ?""").params(messageId, deliveryId).update();
             count("sent");
-        } catch (SesException e) {
+        } catch (Mailer.Refused e) {
             retry(deliveryId, email.attempts(), e);
-        } catch (SdkClientException e) {
-            if (neverConnected(e)) {
-                retry(deliveryId, email.attempts(), e);
-            } else {
-                finish(deliveryId, "UNKNOWN", e);
-            }
+        } catch (Mailer.Uncertain e) {
+            finish(deliveryId, "UNKNOWN", e);
         }
     }
 
@@ -91,15 +83,6 @@ class EmailSender {
         count(status.toLowerCase(Locale.ROOT));
         jdbc.sql("UPDATE email_deliveries SET status = ?, error_message = left(?, 500), updated_at = now() WHERE id = ?")
                 .params(status, e.getMessage(), deliveryId).update();
-    }
-
-    private static boolean neverConnected(Throwable e) {
-        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-            if (cause instanceof ConnectException || cause instanceof UnknownHostException) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private void count(String result) {

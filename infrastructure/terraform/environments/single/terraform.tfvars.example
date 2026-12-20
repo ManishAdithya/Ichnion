@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars.
+admin_email = "you@gmail.com"
+email_from  = "you@gmail.com"
+
+# With Gmail: create an app password, store it, then uncomment these.
+#   aws ssm put-parameter --name /ichnion/smtp-password --type SecureString --value 'the app password'
+# smtp_host     = "smtp.gmail.com"
+# smtp_username = "you@gmail.com"

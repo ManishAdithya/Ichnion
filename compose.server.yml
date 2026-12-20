@@ -1,0 +1,87 @@
+# Ichnion on one Linux machine, with HTTPS and daily backups. Set it up with scripts/server-setup.sh.
+#   docker compose -f compose.server.yml --env-file .env.server up -d
+name: ichnion-server
+
+x-app: &app
+  restart: unless-stopped
+  # Everything that differs between machines is in this file, including secrets.
+  env_file: .env.server
+  environment: &app-env
+    SPRING_PROFILES_ACTIVE: prod
+    DB_HOST: postgres
+    ICHNION_BASE_URL: https://${SITE_DOMAIN:?Run scripts/server-setup.sh first}
+  depends_on:
+    postgres: { condition: service_healthy }
+  volumes: ["snapshots:/data"]
+  networks: [data, egress]
+  logging: &logs { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment: { SITE_DOMAIN: "${SITE_DOMAIN}" }
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    volumes: ["./infrastructure/server/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    networks: [front, egress]
+    logging: *logs
+
+  frontend:
+    image: ${IMAGE_PREFIX:-ghcr.io/manishadithya/ichnion}-frontend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    networks: [front]
+    logging: *logs
+
+  api:
+    <<: *app
+    image: ${IMAGE_PREFIX:-ghcr.io/manishadithya/ichnion}-api:${IMAGE_TAG:-latest}
+    mem_limit: 600m
+    networks: [front, data, egress]
+
+  worker:
+    <<: *app
+    image: ${IMAGE_PREFIX:-ghcr.io/manishadithya/ichnion}-worker:${IMAGE_TAG:-latest}
+    mem_limit: ${WORKER_MEMORY:-600m}
+    init: true
+    stop_grace_period: 100s
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_DB: ichnion, POSTGRES_USER: ichnion, POSTGRES_PASSWORD: "${DB_PASSWORD:?}" }
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U ichnion"], interval: 5s, retries: 20 }
+    networks: [data]
+    logging: *logs
+
+  # Speaks the SQS protocol, so the application is unchanged. It forgets messages on restart; the worker's sweeper
+  # sends unfinished work again. Not started when .env.server points at real SQS queues.
+  queue:
+    image: softwaremill/elasticmq-native:1.7.1
+    profiles: [local-queue]
+    restart: unless-stopped
+    volumes: ["./infrastructure/server/elasticmq.conf:/opt/elasticmq.conf:ro"]
+    networks: [data]
+    logging: *logs
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment: { PGPASSWORD: "${DB_PASSWORD}" }
+    command: ["sh", "/backup.sh"]
+    volumes: ["./infrastructure/server/backup.sh:/backup.sh:ro", "./backups:/backups", "snapshots:/snapshots:ro"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [data]
+    logging: *logs
+
+volumes:
+  postgres:
+  snapshots:
+  caddy:
+
+networks:
+  front: { internal: true }
+  # The database and the queue have no route to the internet.
+  data: { internal: true }
+  egress:

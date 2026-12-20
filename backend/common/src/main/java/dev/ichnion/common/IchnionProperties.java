@@ -11,11 +11,19 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
+/** @param storageDirectory when set, snapshots are kept there instead of in S3 */
 @Validated
 @ConfigurationProperties("ichnion")
 public record IchnionProperties(@NotBlank String baseUrl, @Valid @NotNull Aws aws, @Valid @DefaultValue Fetch fetch,
                                 @Valid @DefaultValue Limits limits, @Valid @DefaultValue Worker worker,
-                                @DefaultValue Set<String> adminEmails) {
+                                @DefaultValue Set<String> adminEmails, String storageDirectory, @Valid @DefaultValue Smtp smtp) {
+
+    public enum SmtpSecurity { STARTTLS, TLS, NONE }
+
+    /** @param host when set, email goes through this server instead of Amazon SES */
+    public record Smtp(String host, @DefaultValue("587") int port, String username, String password,
+                       @DefaultValue("STARTTLS") SmtpSecurity security) {
+    }
 
     /** @param endpoint set only for LocalStack */
     public record Aws(@NotBlank String region, String endpoint, @NotBlank String bucket, @NotBlank String jobsQueueUrl,

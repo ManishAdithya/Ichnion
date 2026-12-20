@@ -6,7 +6,7 @@ import static org.awaitility.Awaitility.await;
 import dev.ichnion.common.aws.MessageQueue;
 import dev.ichnion.common.aws.MessageQueue.Queue;
 import dev.ichnion.common.aws.MessageQueue.Type;
-import dev.ichnion.common.aws.SnapshotStore;
+import dev.ichnion.common.service.SnapshotStore;
 import dev.ichnion.common.model.Enums.JobOutcome;
 import dev.ichnion.common.model.Enums.MonitorKind;
 import dev.ichnion.common.model.Monitor;

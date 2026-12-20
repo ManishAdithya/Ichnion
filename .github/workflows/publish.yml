@@ -1,0 +1,58 @@
+# Publishes images for the single-server setups to GitHub's registry after CI passes on main.
+name: Publish images
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish
+
+env:
+  PREFIX: ghcr.io/${{ github.repository_owner }}/ichnion
+  SHA: ${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  build:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    strategy:
+      matrix:
+        arch: [{ name: amd64, runner: ubuntu-latest }, { name: arm64, runner: ubuntu-24.04-arm }]
+    runs-on: ${{ matrix.arch.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { ref: "${{ github.event.workflow_run.head_sha }}" }
+      - run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env: { TOKEN: "${{ github.token }}" }
+      - name: Build and push
+        env: { ARCH: "${{ matrix.arch.name }}" }
+        run: |
+          prefix=${PREFIX,,}
+          build() {
+            docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$prefix-$1:$SHA-$ARCH" "${@:2}"
+            docker push "$prefix-$1:$SHA-$ARCH"
+          }
+          build api --target api backend
+          build worker --target worker backend
+          build frontend frontend
+
+  combine:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env: { TOKEN: "${{ github.token }}" }
+      - name: One name for both processor types
+        run: |
+          for image in api worker frontend; do
+            name=${PREFIX,,}-$image
+            docker buildx imagetools create -t "$name:latest" -t "$name:$SHA" "$name:$SHA-amd64" "$name:$SHA-arm64"
+          done

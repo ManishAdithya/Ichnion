@@ -1,5 +1,5 @@
 #!/bin/bash
-# Creates what Terraform creates in AWS. Keep queue settings in step with infrastructure/terraform/modules/ichnion/messaging.tf.
+# Creates what Terraform creates in AWS. Keep queue settings in step with infrastructure/terraform/modules/pipeline/main.tf.
 set -euo pipefail
 
 awslocal s3 mb s3://ichnion-snapshots

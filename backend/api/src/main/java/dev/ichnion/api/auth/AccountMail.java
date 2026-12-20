@@ -1,7 +1,7 @@
 package dev.ichnion.api.auth;
 
 import dev.ichnion.common.IchnionProperties;
-import dev.ichnion.common.aws.Mailer;
+import dev.ichnion.common.service.Mailer;
 import jakarta.annotation.PreDestroy;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;

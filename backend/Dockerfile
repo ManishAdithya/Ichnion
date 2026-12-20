@@ -20,7 +20,7 @@ RUN set -eu; cd /tmp; \
     chmod +x /out/playwright-driver/node; rm /out/worker/lib/driver-bundle-*.jar
 
 FROM eclipse-temurin:21-jre-noble AS base
-RUN useradd --system --uid 10001 --create-home ichnion
+RUN useradd --system --uid 10001 --create-home ichnion && install -d -o ichnion -m 700 /data
 WORKDIR /app
 COPY --chmod=755 docker-healthcheck.sh /usr/local/bin/healthcheck
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=65 -XX:+ExitOnOutOfMemoryError"

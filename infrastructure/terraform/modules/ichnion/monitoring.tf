@@ -11,18 +11,18 @@ resource "aws_sns_topic_subscription" "alerts" {
 
 locals {
   alarms = merge(
-    { for q in local.queues : "dead-letters-${q}" => {
+    { for q in keys(module.pipeline.dead_letter_queues) : "dead-letters-${q}" => {
       description = "Messages failed five times. See the runbook in docs/DEPLOYMENT.md."
       namespace   = "AWS/SQS", metric = "ApproximateNumberOfMessagesVisible", statistic = "Maximum"
       threshold   = 0, minutes = 5, periods = 1
-      dimensions  = { QueueName = aws_sqs_queue.dead[q].name }
+      dimensions  = { QueueName = module.pipeline.dead_letter_queues[q].name }
     } },
     {
       stale-jobs = {
         description = "The oldest job has waited over 30 minutes. Workers are down or too few."
         namespace   = "AWS/SQS", metric = "ApproximateAgeOfOldestMessage", statistic = "Maximum"
         threshold   = 1800, minutes = 5, periods = 2
-        dimensions  = { QueueName = aws_sqs_queue.main["jobs"].name }
+        dimensions  = { QueueName = module.pipeline.queues["jobs"].name }
       }
       server-errors = {
         description = "The API is returning errors."
@@ -40,7 +40,7 @@ locals {
         description = "The scheduler function is failing, so checks are not being started."
         namespace   = "AWS/Lambda", metric = "Errors", statistic = "Sum"
         threshold   = 0, minutes = 15, periods = 1
-        dimensions  = { FunctionName = aws_lambda_function.scheduler.function_name }
+        dimensions  = { FunctionName = module.pipeline.scheduler_function }
       }
       database-cpu = {
         description = "The database is busy."

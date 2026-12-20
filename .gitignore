@@ -16,3 +16,5 @@ playwright-report/
 build/
 .vercel
 __pycache__/
+.env.server
+backups/

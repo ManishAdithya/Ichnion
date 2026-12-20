@@ -4,7 +4,7 @@ import dev.ichnion.common.Correlation;
 import dev.ichnion.common.aws.MessageQueue;
 import dev.ichnion.common.aws.MessageQueue.Queue;
 import dev.ichnion.common.aws.MessageQueue.Type;
-import dev.ichnion.common.aws.SnapshotStore;
+import dev.ichnion.common.service.SnapshotStore;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;

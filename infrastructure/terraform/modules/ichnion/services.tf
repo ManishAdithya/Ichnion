@@ -7,10 +7,10 @@ locals {
     DB_PARAMS                     = "?sslmode=require"
     AWS_REGION                    = data.aws_region.current.region
     ICHNION_BASE_URL              = var.base_url
-    ICHNION_SNAPSHOT_BUCKET       = aws_s3_bucket.snapshots.id
-    ICHNION_JOBS_QUEUE_URL        = aws_sqs_queue.main["jobs"].id
-    ICHNION_INTERACTIVE_QUEUE_URL = aws_sqs_queue.main["interactive"].id
-    ICHNION_EVENTS_QUEUE_URL      = aws_sqs_queue.main["events"].id
+    ICHNION_SNAPSHOT_BUCKET       = module.pipeline.bucket.id
+    ICHNION_JOBS_QUEUE_URL        = module.pipeline.queues["jobs"].id
+    ICHNION_INTERACTIVE_QUEUE_URL = module.pipeline.queues["interactive"].id
+    ICHNION_EVENTS_QUEUE_URL      = module.pipeline.queues["events"].id
     ICHNION_EMAIL_FROM            = "Ichnion <no-reply@${var.email_domain}>"
     ICHNION_ADMIN_EMAILS          = join(",", var.admin_emails)
     ICHNION_RENDER_ENABLED        = tostring(var.render_enabled)
@@ -194,7 +194,7 @@ resource "aws_appautoscaling_policy" "worker" {
       statistic   = "Average"
       dimensions {
         name  = "QueueName"
-        value = aws_sqs_queue.main["jobs"].name
+        value = module.pipeline.queues["jobs"].name
       }
     }
   }

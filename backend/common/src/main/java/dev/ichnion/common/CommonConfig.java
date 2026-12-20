@@ -1,8 +1,15 @@
 package dev.ichnion.common;
 
+import dev.ichnion.common.aws.S3SnapshotStore;
+import dev.ichnion.common.aws.SesMailer;
 import dev.ichnion.common.model.Repositories;
 import dev.ichnion.common.net.UrlPolicy;
+import dev.ichnion.common.service.DiskSnapshotStore;
+import dev.ichnion.common.service.Mailer;
+import dev.ichnion.common.service.SmtpMailer;
+import dev.ichnion.common.service.SnapshotStore;
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
@@ -53,6 +60,18 @@ public class CommonConfig {
     }
 
     @Bean
+    SnapshotStore snapshotStore(S3Client s3, IchnionProperties properties) {
+        return isSet(properties.storageDirectory()) ? new DiskSnapshotStore(Path.of(properties.storageDirectory()))
+                : new S3SnapshotStore(s3, properties.aws().bucket());
+    }
+
+    @Bean
+    Mailer mailer(SesClient ses, IchnionProperties properties) {
+        return isSet(properties.smtp().host()) ? new SmtpMailer(properties.smtp(), properties.aws().emailFrom())
+                : new SesMailer(ses, properties.aws().emailFrom());
+    }
+
+    @Bean
     SesClient sesClient(IchnionProperties properties) {
         // No SDK retries: a lost response could mean the email was accepted. EmailSender decides what is safe to repeat.
         return configure(SesClient.builder(), properties)
@@ -70,6 +89,10 @@ public class CommonConfig {
     }
 
     private static boolean hasEndpoint(IchnionProperties p) {
-        return p.aws().endpoint() != null && !p.aws().endpoint().isBlank();
+        return isSet(p.aws().endpoint());
+    }
+
+    private static boolean isSet(String value) {
+        return value != null && !value.isBlank();
     }
 }

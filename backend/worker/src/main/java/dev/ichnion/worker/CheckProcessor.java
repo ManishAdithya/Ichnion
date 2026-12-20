@@ -4,7 +4,7 @@ import dev.ichnion.common.IchnionProperties;
 import dev.ichnion.common.aws.MessageQueue;
 import dev.ichnion.common.aws.MessageQueue.Queue;
 import dev.ichnion.common.aws.MessageQueue.Type;
-import dev.ichnion.common.aws.SnapshotStore;
+import dev.ichnion.common.service.SnapshotStore;
 import dev.ichnion.common.engine.ChangeDetector;
 import dev.ichnion.common.engine.ContentExtractor;
 import dev.ichnion.common.engine.DetectedChange;

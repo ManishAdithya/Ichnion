@@ -1,0 +1,5 @@
+# Gets and renews a certificate for the domain by itself, and redirects HTTP to HTTPS.
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy frontend:8080
+}

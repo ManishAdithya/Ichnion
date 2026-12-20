@@ -7,9 +7,9 @@ Nothing depends on a live website. Tests use a fixture site whose pages they edi
 | Unit and network security | `cd backend && mvn test` | JDK 21 or later |
 | Integration | `cd backend && mvn verify` | Docker. Starts PostgreSQL and LocalStack. |
 | Frontend | `cd frontend && npm ci && npm run lint && npm run typecheck && npm test` | Node 24 |
-| Scheduler Lambda | `python -m unittest test_scheduler` in `infrastructure/terraform/modules/ichnion/lambda` | Python 3 |
+| Scheduler Lambda | `python -m unittest test_scheduler` in `infrastructure/terraform/modules/pipeline/lambda` | Python 3 |
 | End to end | `cd e2e && npm ci && npx playwright install chromium && npm test` | The Compose stack running |
-| Terraform | `terraform fmt -check -recursive` and `validate` in each environment | Terraform |
+| Terraform | `terraform fmt -check -recursive`, then `validate` and `test` in each environment. `test` simulates AWS. | Terraform |
 | Load | `node scripts/load-test.mjs` | The Compose stack, with `ICHNION_REQUESTS_PER_MINUTE` raised |
 
 To use an installed browser for the end-to-end tests, set `BROWSER_CHANNEL=chrome` or `msedge` and skip the install step.

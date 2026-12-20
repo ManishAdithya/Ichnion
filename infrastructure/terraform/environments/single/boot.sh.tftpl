@@ -1,0 +1,58 @@
+#!/bin/bash
+# Runs once, when the instance first starts. Progress: sudo tail -f /var/log/cloud-init-output.log
+set -euxo pipefail
+# The permanent address is attached moments after the first start, which cuts open connections. Wait for it.
+for _ in $(seq 60); do
+  [ "$(curl -fsS4 --max-time 5 https://checkip.amazonaws.com || true)" = "${public_ip}" ] && break
+  sleep 5
+done
+dnf install -y docker git
+install -d /usr/local/lib/docker/cli-plugins
+curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-compose \
+  https://github.com/docker/compose/releases/download/v2.40.3/docker-compose-linux-aarch64
+chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+fallocate -l 2G /swap && chmod 600 /swap && mkswap /swap && swapon /swap && echo '/swap none swap sw 0 0' >> /etc/fstab
+systemctl enable --now docker
+
+git clone --depth 1 ${repository} /opt/ichnion
+cd /opt/ichnion
+umask 077
+cat > .env.server <<'EOF'
+SITE_DOMAIN=${domain}
+AWS_REGION=${region}
+ICHNION_ADMIN_EMAILS=${admin_email}
+ICHNION_EMAIL_FROM=${email_from}
+ICHNION_SNAPSHOT_BUCKET=${bucket}
+ICHNION_JOBS_QUEUE_URL=${queues["jobs"].id}
+ICHNION_INTERACTIVE_QUEUE_URL=${queues["interactive"].id}
+ICHNION_EVENTS_QUEUE_URL=${queues["events"].id}
+EOF
+set +x
+echo "DB_PASSWORD=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" >> .env.server
+%{ if smtp_host != "" ~}
+password=$(aws ssm get-parameter --region ${region} --name ${smtp_password} --with-decryption --query Parameter.Value --output text)
+cat >> .env.server <<EOF
+ICHNION_SMTP_HOST=${smtp_host}
+ICHNION_SMTP_USERNAME=${smtp_username}
+ICHNION_SMTP_PASSWORD='$password'
+EOF
+%{ endif ~}
+set -x
+install -d -m 700 backups
+
+# Copies the daily database backup off the machine.
+cat > /etc/systemd/system/ichnion-backup.service <<'EOF'
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/aws s3 sync /opt/ichnion/backups s3://${bucket}/backups --region ${region} --exclude "*" --include "ichnion-*.dump"
+EOF
+cat > /etc/systemd/system/ichnion-backup.timer <<'EOF'
+[Timer]
+OnBootSec=1h
+OnUnitActiveSec=12h
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload && systemctl enable --now ichnion-backup.timer
+
+docker compose -f compose.server.yml --env-file .env.server up -d

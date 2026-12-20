@@ -109,6 +109,7 @@ e2e              browser tests
 infrastructure   terraform modules and environments, LocalStack setup
 observability    Prometheus and Grafana configuration
 scripts          practice site, local mail relay, load test
+compose.server.yml   everything on one machine, with HTTPS and backups
 docs             the details
 ```
 
@@ -123,6 +124,8 @@ docs             the details
 | `ICHNION_SNAPSHOT_BUCKET`, `ICHNION_{JOBS,INTERACTIVE,EVENTS}_QUEUE_URL` | none | S3 and SQS |
 | `ICHNION_EMAIL_FROM` | `no-reply@ichnion.local` | A sender verified in SES |
 | `ICHNION_ADMIN_EMAILS` | none | Moderators, separated by commas |
+| `ICHNION_SMTP_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_SECURITY` | none, `587`, none, none, `STARTTLS` | Send email through this server instead of SES |
+| `ICHNION_STORAGE_DIRECTORY` | none | Keep page versions in this directory instead of S3 |
 | `ICHNION_RENDER_ENABLED` | `false` | Allow headless Chromium |
 | `ICHNION_WORKER_CONCURRENCY` | `4` | Jobs at once, per queue, per worker |
 | `ICHNION_MONITORS_PER_USER`, `ICHNION_REQUESTS_PER_MINUTE` | `25`, `300` | Limits |
@@ -143,6 +146,7 @@ before production, once you [add reviewers](docs/DEPLOYMENT.md#once-per-account)
 
 ## Deploy, cost and security
 
+- [Free hosting](docs/FREE_HOSTING.md): everything on one small machine, on AWS with sign-up credits or anywhere else.
 - [Deployment](docs/DEPLOYMENT.md): Terraform, GitHub setup, runbook, removal. **No AWS deployment has been made or tested yet.**
 - [Costs](docs/COSTS.md): about $65 a month for `dev` and $140 for `prod`, with assumptions and cheaper options.
 - [Security](docs/SECURITY.md): SSRF defence, untrusted content, accounts and known gaps.

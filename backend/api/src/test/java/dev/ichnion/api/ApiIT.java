@@ -5,7 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import dev.ichnion.common.aws.SnapshotStore;
+import dev.ichnion.common.service.SnapshotStore;
 import dev.ichnion.common.testing.Backend;
 import java.net.CookieManager;
 import java.net.HttpCookie;

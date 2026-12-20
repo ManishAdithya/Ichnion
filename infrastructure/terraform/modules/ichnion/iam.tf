@@ -50,16 +50,16 @@ data "aws_iam_policy_document" "web" {
   source_policy_documents = [data.aws_iam_policy_document.send_email.json]
   statement {
     actions   = ["sqs:SendMessage"]
-    resources = [aws_sqs_queue.main["interactive"].arn]
+    resources = [module.pipeline.queues["interactive"].arn]
   }
   statement {
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.snapshots.arn}/snapshots/*"]
+    resources = ["${module.pipeline.bucket.arn}/snapshots/*"]
   }
   # Without this S3 answers 403 for a missing object, and the API could not tell "gone" from "forbidden".
   statement {
     actions   = ["s3:ListBucket"]
-    resources = [aws_s3_bucket.snapshots.arn]
+    resources = [module.pipeline.bucket.arn]
   }
 }
 
@@ -78,15 +78,15 @@ data "aws_iam_policy_document" "worker" {
   source_policy_documents = [data.aws_iam_policy_document.send_email.json]
   statement {
     actions   = ["sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
-    resources = [for q in aws_sqs_queue.main : q.arn]
+    resources = [for q in module.pipeline.queues : q.arn]
   }
   statement {
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-    resources = ["${aws_s3_bucket.snapshots.arn}/snapshots/*"]
+    resources = ["${module.pipeline.bucket.arn}/snapshots/*"]
   }
   statement {
     actions   = ["s3:ListBucket"]
-    resources = [aws_s3_bucket.snapshots.arn]
+    resources = [module.pipeline.bucket.arn]
   }
 }
 
@@ -94,46 +94,4 @@ resource "aws_iam_role_policy" "worker" {
   name   = "app"
   role   = aws_iam_role.worker.id
   policy = data.aws_iam_policy_document.worker.json
-}
-
-resource "aws_iam_role" "scheduler_lambda" {
-  name_prefix = "${var.name}-tick-"
-  assume_role_policy = jsonencode({
-    Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Action = "sts:AssumeRole", Principal = { Service = "lambda.amazonaws.com" } }]
-  })
-}
-
-resource "aws_iam_role_policy" "scheduler_lambda" {
-  name = "tick"
-  role = aws_iam_role.scheduler_lambda.id
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      { Effect = "Allow", Action = ["sqs:SendMessage", "sqs:GetQueueAttributes"], Resource = aws_sqs_queue.main["jobs"].arn },
-      { Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "${aws_cloudwatch_log_group.scheduler.arn}:*" },
-    ]
-  })
-}
-
-resource "aws_iam_role" "eventbridge" {
-  name_prefix = "${var.name}-evb-"
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Action    = "sts:AssumeRole"
-      Principal = { Service = "scheduler.amazonaws.com" }
-      Condition = { StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id } }
-    }]
-  })
-}
-
-resource "aws_iam_role_policy" "eventbridge" {
-  name = "invoke-scheduler"
-  role = aws_iam_role.eventbridge.id
-  policy = jsonencode({
-    Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Action = "lambda:InvokeFunction", Resource = aws_lambda_function.scheduler.arn }]
-  })
 }

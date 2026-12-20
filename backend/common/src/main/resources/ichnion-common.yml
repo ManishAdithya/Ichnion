@@ -60,6 +60,13 @@ logging:
 ichnion:
   base-url: ${ICHNION_BASE_URL:http://localhost:8080}
   admin-emails: ${ICHNION_ADMIN_EMAILS:}
+  storage-directory: ${ICHNION_STORAGE_DIRECTORY:}
+  smtp:
+    host: ${ICHNION_SMTP_HOST:}
+    port: ${ICHNION_SMTP_PORT:587}
+    username: ${ICHNION_SMTP_USERNAME:}
+    password: ${ICHNION_SMTP_PASSWORD:}
+    security: ${ICHNION_SMTP_SECURITY:STARTTLS}
   aws:
     region: ${AWS_REGION:us-east-1}
     endpoint: ${AWS_ENDPOINT_URL:}
