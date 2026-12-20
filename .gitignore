@@ -2,6 +2,7 @@ target/
 node_modules/
 dist/
 .env
+.env.local
 .terraform/
 *.tfstate*
 *.tfplan
@@ -13,4 +14,5 @@ playwright-report/
 .vscode/
 *.log
 build/
+.vercel
 __pycache__/

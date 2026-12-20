@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { api } from '../lib/api';
+import { api, PREVIEW_ONLY } from '../lib/api';
 import { toastError, useProfile, useTheme } from '../lib/state';
 import { STRATA } from '../lib/strata';
 import { LithologyPattern } from './Rock';
@@ -140,6 +140,11 @@ export function PublicLayout() {
   return (
     <div className="flex min-h-dvh flex-col">
       <SkipLink />
+      {PREVIEW_ONLY && (
+        <p className="relative z-20 bg-tint px-4 py-2 text-center text-sm text-ink">
+          Preview of the interface. Accounts and monitoring are not switched on here yet. <a className="font-semibold underline" href="https://github.com/ManishAdithya/Ichnion">Run it yourself</a>
+        </p>
+      )}
       <header className="relative z-20 bg-page">
         <div className="mx-auto flex max-w-[104rem] items-center justify-between gap-3 px-4 py-3 sm:px-8">
           <Link viewTransition to="/" aria-label="Ichnion home"><Logo /></Link>

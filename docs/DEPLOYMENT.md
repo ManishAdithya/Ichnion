@@ -5,6 +5,12 @@
 
 You need an AWS account, a domain, Terraform 1.11 or later, and the repository on GitHub.
 
+## Interface only, on Vercel
+
+`frontend/vercel.json` hosts the interface without a backend: `cd frontend && vercel --prod`. The build sets `VITE_PREVIEW_ONLY`, which
+shows a notice and stops every request in the browser, so nobody's password is sent anywhere. The API, worker, database and queues
+cannot run on Vercel. Once they are hosted, remove that variable and add a rewrite from `/api/` to the API.
+
 ## Once per account
 
 1. Create a private S3 bucket with versioning for Terraform state.

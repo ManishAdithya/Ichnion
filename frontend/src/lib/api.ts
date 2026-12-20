@@ -102,7 +102,14 @@ function csrfToken(): string | undefined {
   return document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='))?.slice('XSRF-TOKEN='.length);
 }
 
+/** True when the interface is hosted without a server, as on Vercel. Nothing a visitor types leaves the browser. */
+export const PREVIEW_ONLY = import.meta.env.VITE_PREVIEW_ONLY === 'true';
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (PREVIEW_ONLY) {
+    throw path === '/me' ? new ApiError(401, 'UNAUTHENTICATED', 'Please sign in')
+      : new ApiError(0, 'PREVIEW_ONLY', 'This is a preview of the interface. Accounts and monitoring are not switched on here yet');
+  }
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET') {
